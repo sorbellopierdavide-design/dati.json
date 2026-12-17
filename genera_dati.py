@@ -1,13 +1,16 @@
 import csv
+import html
 import io
 import json
+import re
+import unicodedata
 import urllib.request
 import xml.etree.ElementTree as ET
 
 URL_PREZZI = "https://www.mimit.gov.it/images/stories/OpenData/csv/prezzo_alle_8.csv"
 URL_IMPIANTI = "https://www.mimit.gov.it/images/stories/OpenData/csv/anagrafica_impianti_attivi.csv"
 
-# Coordinate per il meteo (cambiale con la citta di tuo padre se serve)
+# Cambia coordinate e nome citta se vuoi un altro comune
 LATITUDINE = 38.1938
 LONGITUDINE = 15.5540
 NOME_CITTA = "Messina"
@@ -17,12 +20,21 @@ URL_METEO = (
     f"&current=temperature_2m,wind_speed_10m&timezone=Europe/Rome"
 )
 
-# Feed RSS notizie/avvisi
 URL_RSS = "https://www.ansa.it/sito/notizie/topnews/topnews_rss.xml"
 
 COMPAGNIE = ["ENI", "IP", "Q8", "TAMOIL"]
 DIESEL_DEFAULT = [1.789, 1.775, 1.782, 1.769]
 BENZINA_DEFAULT = [1.845, 1.832, 1.839, 1.825]
+
+
+def pulisci_testo(testo: str, max_len: int = 40) -> str:
+    testo = html.unescape(testo or "")
+    testo = unicodedata.normalize("NFKD", testo)
+    testo = "".join(ch for ch in testo if not unicodedata.combining(ch))
+    testo = re.sub(r"\s+", " ", testo).strip()
+    if len(testo) > max_len:
+        testo = testo[: max_len - 3].rstrip() + "..."
+    return testo
 
 
 def scarica_testo(url: str) -> str:
@@ -104,19 +116,19 @@ def leggi_meteo():
         vento = curr.get("wind_speed_10m")
 
         if temp is not None and vento is not None:
-            testo = f"{NOME_CITTA}: {temp:.1f}C | Vento {vento:.0f} km/h"
+            riga = f"{NOME_CITTA}: {temp:.1f}C | Vento {vento:.0f} km/h"
         elif temp is not None:
-            testo = f"{NOME_CITTA}: {temp:.1f}C"
+            riga = f"{NOME_CITTA}: {temp:.1f}C"
         else:
-            testo = f"{NOME_CITTA}: meteo non disponibile"
+            riga = f"{NOME_CITTA}: dato meteo non disponibile"
 
-        return "METEO", testo[:42]
+        return "METEO", pulisci_testo(riga, 40)
     except Exception as e:
         print("Errore lettura meteo:", e)
-        return "METEO", f"{NOME_CITTA}: agg. non riuscito"
+        return "METEO", pulisci_testo(f"{NOME_CITTA}: meteo non disponibile", 40)
 
 
-def leggi_notizie_rss(max_notizie: int = 5):
+def leggi_notizie_rss(max_notizie: int = 6):
     voci_badge = []
     voci_testo = []
     try:
@@ -127,15 +139,16 @@ def leggi_notizie_rss(max_notizie: int = 5):
         for item in items[:max_notizie]:
             titolo_el = item.find("title")
             if titolo_el is not None and titolo_el.text:
-                titolo = " ".join(titolo_el.text.strip().split())
-                voci_badge.append("NEWS")
-                voci_testo.append(titolo[:42])
+                titolo_pulito = pulisci_testo(titolo_el.text, 40)
+                if titolo_pulito:
+                    voci_badge.append("NEWS")
+                    voci_testo.append(titolo_pulito)
     except Exception as e:
         print("Errore lettura RSS:", e)
 
     if not voci_testo:
         voci_badge.append("AVVISO")
-        voci_testo.append("Nessuna news disponibile ora")
+        voci_testo.append("Nessuna news disponibile")
 
     return voci_badge, voci_testo
 
@@ -143,7 +156,7 @@ def leggi_notizie_rss(max_notizie: int = 5):
 def main():
     diesel, benzina = calcola_prezzi_mimit()
     badge_meteo, testo_meteo = leggi_meteo()
-    badge_news, testo_news = leggi_notizie_rss(max_notizie=5)
+    badge_news, testo_news = leggi_notizie_rss(max_notizie=6)
 
     dati = {
         "diesel": diesel[:4],

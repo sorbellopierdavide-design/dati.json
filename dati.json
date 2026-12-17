@@ -11,14 +11,22 @@
     1.839,
     1.825
   ],
-  "strade": [
-    "A18",
-    "A20",
-    "SS113"
+  "badge": [
+    "METEO",
+    "NEWS",
+    "NEWS",
+    "NEWS",
+    "NEWS",
+    "NEWS",
+    "NEWS"
   ],
-  "dettagli": [
-    "Monitoraggio traffico attivo",
-    "Controlla viabilita prima uscita",
-    "Aggiornamento avvisi strada"
+  "voci": [
+    "Messina: 14.9C | Vento 4 km/h",
+    "Fontana, attendere Consulta sulla leg...",
+    "Antimafia, Pd lavora a bozza 'la cond...",
+    "Borsa: Milano corre (+1,6%) con Techn...",
+    "Media, piccolo incendio in fabbrica d...",
+    "Lagarde, crescita euro area prosegue,...",
+    "Morta dopo il parto nel Trevigiano, c..."
   ]
 }

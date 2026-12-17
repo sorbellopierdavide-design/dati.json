@@ -165,6 +165,11 @@ def main():
         "voci": [testo_meteo] + testo_news,
     }
 
+    print("Meteo:", badge_meteo, "-", testo_meteo)
+    print("Voci caricate:", len(dati["voci"]))
+    for idx, (b, v) in enumerate(zip(dati["badge"], dati["voci"])):
+        print(f"  [{idx}] {b}: {v}")
+
     with open("dati.json", "w", encoding="utf-8") as f:
         json.dump(dati, f, indent=2, ensure_ascii=False)
 

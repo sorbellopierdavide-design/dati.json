@@ -2,24 +2,27 @@ import csv
 import io
 import json
 import urllib.request
+import xml.etree.ElementTree as ET
 
-# URL ufficiali Open Data MIMIT (Prezzi alle 8 di mattina e Anagrafica impianti)
 URL_PREZZI = "https://www.mimit.gov.it/images/stories/OpenData/csv/prezzo_alle_8.csv"
 URL_IMPIANTI = "https://www.mimit.gov.it/images/stories/OpenData/csv/anagrafica_impianti_attivi.csv"
 
-COMPAGNIE = ["ENI", "IP", "Q8", "TAMOIL"]
+# Coordinate per il meteo (cambiale con la citta di tuo padre se serve)
+LATITUDINE = 38.1938
+LONGITUDINE = 15.5540
+NOME_CITTA = "Messina"
+URL_METEO = (
+    f"https://api.open-meteo.com/v1/forecast"
+    f"?latitude={LATITUDINE}&longitude={LONGITUDINE}"
+    f"&current=temperature_2m,wind_speed_10m&timezone=Europe/Rome"
+)
 
-# Valori di riserva se il download CSV non va a buon fine
+# Feed RSS notizie/avvisi
+URL_RSS = "https://www.ansa.it/sito/notizie/topnews/topnews_rss.xml"
+
+COMPAGNIE = ["ENI", "IP", "Q8", "TAMOIL"]
 DIESEL_DEFAULT = [1.789, 1.775, 1.782, 1.769]
 BENZINA_DEFAULT = [1.845, 1.832, 1.839, 1.825]
-
-# Avvisi stradali (puoi modificarli qui o aggiornarli da una fonte tua)
-STRADE = ["A18", "A20", "SS113"]
-DETTAGLI = [
-    "Monitoraggio traffico attivo",
-    "Controlla viabilita prima uscita",
-    "Aggiornamento avvisi strada",
-]
 
 
 def scarica_testo(url: str) -> str:
@@ -33,7 +36,6 @@ def calcola_prezzi_mimit():
         anagrafica_txt = scarica_testo(URL_IMPIANTI)
         prezzi_txt = scarica_testo(URL_PREZZI)
 
-        # Mappa idImpianto -> bandiera/nome normalizzato
         impianti_compagnia = {}
         reader_imp = csv.DictReader(io.StringIO(anagrafica_txt), delimiter=";")
         for row in reader_imp:
@@ -89,24 +91,71 @@ def calcola_prezzi_mimit():
         return diesel_out, benzina_out
 
     except Exception as e:
-        print("Errore lettura MIMIT, uso valori di riserva:", e)
+        print("Errore lettura MIMIT:", e)
         return DIESEL_DEFAULT, BENZINA_DEFAULT
+
+
+def leggi_meteo():
+    try:
+        raw = scarica_testo(URL_METEO)
+        data = json.loads(raw)
+        curr = data.get("current", {})
+        temp = curr.get("temperature_2m")
+        vento = curr.get("wind_speed_10m")
+
+        if temp is not None and vento is not None:
+            testo = f"{NOME_CITTA}: {temp:.1f}C | Vento {vento:.0f} km/h"
+        elif temp is not None:
+            testo = f"{NOME_CITTA}: {temp:.1f}C"
+        else:
+            testo = f"{NOME_CITTA}: meteo non disponibile"
+
+        return "METEO", testo[:42]
+    except Exception as e:
+        print("Errore lettura meteo:", e)
+        return "METEO", f"{NOME_CITTA}: agg. non riuscito"
+
+
+def leggi_notizie_rss(max_notizie: int = 5):
+    voci_badge = []
+    voci_testo = []
+    try:
+        xml_txt = scarica_testo(URL_RSS)
+        root = ET.fromstring(xml_txt)
+        items = root.findall(".//item")
+
+        for item in items[:max_notizie]:
+            titolo_el = item.find("title")
+            if titolo_el is not None and titolo_el.text:
+                titolo = " ".join(titolo_el.text.strip().split())
+                voci_badge.append("NEWS")
+                voci_testo.append(titolo[:42])
+    except Exception as e:
+        print("Errore lettura RSS:", e)
+
+    if not voci_testo:
+        voci_badge.append("AVVISO")
+        voci_testo.append("Nessuna news disponibile ora")
+
+    return voci_badge, voci_testo
 
 
 def main():
     diesel, benzina = calcola_prezzi_mimit()
+    badge_meteo, testo_meteo = leggi_meteo()
+    badge_news, testo_news = leggi_notizie_rss(max_notizie=5)
 
     dati = {
         "diesel": diesel[:4],
         "benzina": benzina[:4],
-        "strade": STRADE[:3],
-        "dettagli": DETTAGLI[:3],
+        "badge": [badge_meteo] + badge_news,
+        "voci": [testo_meteo] + testo_news,
     }
 
     with open("dati.json", "w", encoding="utf-8") as f:
         json.dump(dati, f, indent=2, ensure_ascii=False)
 
-    print("dati.json aggiornato con successo.")
+    print("dati.json aggiornato.")
 
 
 if __name__ == "__main__":

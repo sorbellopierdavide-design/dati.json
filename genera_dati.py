@@ -1,4 +1,5 @@
 import json
+import re
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
@@ -18,8 +19,10 @@ def fetch_text(url: str, timeout: int = 15) -> str:
         return resp.read().decode("utf-8", errors="replace")
 
 
-def accorcia_testo(testo: str, max_len: int = 65) -> str:
+def pulisci_testo(testo: str, max_len: int = 110) -> str:
     testo = " ".join((testo or "").split())
+    # Aggiunge uno spazio dopo la virgola se manca (es. "fontana,attendere" -> "fontana, attendere")
+    testo = re.sub(r",(?=\S)", ", ", testo)
     if len(testo) <= max_len:
         return testo
     tagliato = testo[:max_len].rsplit(" ", 1)[0].strip()
@@ -43,14 +46,14 @@ def get_meteo_giarre() -> dict:
     }
 
 
-def get_notizie_ansa(limit: int = 5, max_len: int = 65) -> list[str]:
+def get_notizie_ansa(limit: int = 5, max_len: int = 110) -> list[str]:
     xml_raw = fetch_text("https://www.ansa.it/sito/ansait_rss.xml")
     root = ET.fromstring(xml_raw)
     notizie = []
     for item in root.findall(".//item"):
         title_el = item.find("title")
         if title_el is not None and title_el.text:
-            notizie.append(accorcia_testo(title_el.text, max_len=max_len))
+            notizie.append(pulisci_testo(title_el.text, max_len=max_len))
         if len(notizie) >= limit:
             break
     return notizie
@@ -61,8 +64,7 @@ def main() -> None:
     payload = {
         "aggiornato_alle": ora_locale.strftime("%Y-%m-%d %H:%M"),
         "meteo": get_meteo_giarre(),
-        "notizie": get_notizie_ansa(limit=5, max_len=65),
-        # Mantieni o aggiungi qui la tua parte dedicata ai carburanti MIMIT
+        "notizie": get_notizie_ansa(limit=5, max_len=110),
     }
     with open("dati.json", "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False, indent=2)
